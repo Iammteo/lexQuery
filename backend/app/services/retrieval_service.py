@@ -27,6 +27,7 @@ class RetrievedChunk:
     score: float            # final score after re-ranking
     vector_score: float     # raw vector similarity score
     bm25_score: float       # raw BM25 keyword score
+    reranked: bool = False  # True when score is a Cohere relevance score (0-1)
 
 
 class RetrievalService:
@@ -294,6 +295,7 @@ class RetrievalService:
             for result in response.results:
                 chunk = candidates[result.index]
                 chunk.score = result.relevance_score
+                chunk.reranked = True
                 reranked.append(chunk)
 
             return reranked
