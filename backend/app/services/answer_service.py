@@ -40,20 +40,43 @@ def build_context(chunks: List[RetrievedChunk]) -> str:
     return "\n\n---\n\n".join(parts)
 
 
+# Fusion (RRF) scores only say how a passage ranked against the others, not how
+# relevant it is, so without a reranker confidence never goes above "Medium".
+RRF_SCALE = 30
+MAX_UNRERANKED_CONFIDENCE = 0.69
+
+
 def compute_confidence(chunks: List[RetrievedChunk]) -> Tuple[float, str]:
+    """
+    Estimate how well the retrieved passages support an answer.
+
+    - Reranked: Cohere relevance scores already run from 0 to 1, so the best
+      passage's score is used as it is. One strong passage is enough to answer
+      a question, so weaker ones do not pull it down.
+    - Not reranked: small fusion scores are scaled up, then capped at "Medium".
+
+    This measures retrieval relevance. It does not prove the answer is correct.
+    """
     if not chunks:
         return 0.0, "Insufficient"
-    avg_score = sum(c.score for c in chunks) / len(chunks)
-    normalized = min(1.0, avg_score * 30)
-    if normalized >= 0.7:
+
+    if all(c.reranked for c in chunks):
+        score = max(c.score for c in chunks)
+    else:
+        avg_score = sum(c.score for c in chunks) / len(chunks)
+        score = min(avg_score * RRF_SCALE, MAX_UNRERANKED_CONFIDENCE)
+
+    score = max(0.0, min(1.0, score))
+
+    if score >= 0.7:
         label = "High"
-    elif normalized >= 0.4:
+    elif score >= 0.4:
         label = "Medium"
-    elif normalized >= 0.2:
+    elif score >= 0.2:
         label = "Low"
     else:
         label = "Insufficient"
-    return round(normalized, 3), label
+    return round(score, 3), label
 
 
 def generate_answer(

@@ -2,7 +2,7 @@
 
 **AI-powered legal document intelligence for legal professionals.**
 
-LexQuery lets you upload contracts, briefs, and regulations, ask questions in plain English, and get cited answers with exact page references and confidence scores — grounded entirely in your documents, never hallucinated.
+LexQuery lets you upload contracts, briefs, and regulations, ask questions in plain English, and get answers with source passages, page references and a confidence label, so you can check each answer against the original document.
 
 > Built from scratch without LangChain. Custom hybrid retrieval pipeline, multi-tenant SaaS architecture, and enterprise-grade access controls.
 
@@ -17,7 +17,7 @@ Legal professionals spend an enormous amount of time searching through documents
 - Get a cited answer with the exact page it came from and a confidence score
 - Ask follow-up questions — conversation memory keeps the context
 
-Every answer is grounded in your documents. No guessing, no hallucination.
+The model is instructed to answer only from the retrieved passages and to say when they are not enough. Language models can still make mistakes, so sources are shown with every answer for checking.
 
 ---
 
@@ -25,8 +25,8 @@ Every answer is grounded in your documents. No guessing, no hallucination.
 
 ### Core
 - **Hybrid RAG retrieval** — vector similarity + BM25 full-text search, fused with reciprocal rank fusion and a reranking layer
-- **Cited answers** — every claim links back to its exact source passage and page number
-- **Confidence scoring** — High / Medium / Low / Insufficient rated on every response
+- **Cited answers** — answers cite the source passage, file and page number they were drawn from
+- **Confidence scoring** — High / Medium / Low / Insufficient, based on how relevant the retrieved passages are. It is a guide to when to check an answer, not proof that it is correct. Without the reranker it is capped at Medium
 - **Conversation memory** — multi-turn queries with session context
 - **Document viewer** — read PDFs, Word docs, and text files inline without leaving the app
 - **@ mention** — type `@` or `/` in the query input to scope a question to a specific document
@@ -40,7 +40,7 @@ Every answer is grounded in your documents. No guessing, no hallucination.
 
 ### Infrastructure
 - **Async document ingestion** — Celery + Redis background processing, no upload blocking
-- **LLM fallback chain** — Groq → Anthropic Claude → OpenAI, so the system never goes down if one provider has an outage
+- **Configurable LLM provider** — uses Groq when a key is set, otherwise Anthropic Claude
 - **AWS S3** — document storage with presigned URL viewer
 - **Stripe billing** — trial, Starter, Professional, Enterprise plans
 - **GDPR data erasure** — full tenant data deletion on request
@@ -64,7 +64,7 @@ Every answer is grounded in your documents. No guessing, no hallucination.
 | Vector store | Weaviate |
 | Embeddings | sentence-transformers (all-MiniLM-L6-v2) |
 | Reranking | Cohere rerank-english-v3.0 |
-| LLM | Groq (llama-3.3-70b) → Anthropic Claude → OpenAI |
+| LLM | Groq (llama-3.3-70b) or Anthropic Claude, chosen by configured key |
 | Task queue | Celery + Redis |
 | File storage | AWS S3 (eu-west-2) |
 | Auth | JWT, bcrypt, Google OAuth, TOTP (pyotp) |
@@ -112,7 +112,7 @@ Query
   │
   ├── Permission filter (role-based, enforced from PostgreSQL)
   │
-  └── LLM generation (Groq → Anthropic → OpenAI fallback)
+  └── LLM generation (Groq or Anthropic Claude)
         │
         └── Cited answer + confidence score
 ```
@@ -218,10 +218,10 @@ SECRET_KEY=your-secret-key
 DATABASE_URL=postgresql+asyncpg://lexquery:lexquery_dev@localhost:5432/lexquery
 DATABASE_URL_SYNC=postgresql://lexquery:lexquery_dev@localhost:5432/lexquery
 
-# LLM providers (cascading fallback — at least one required)
+# LLM providers (Groq is used first if both are set; at least one required)
 GROQ_API_KEY=
 ANTHROPIC_API_KEY=
-OPENAI_API_KEY=
+OPENAI_API_KEY=   # not used yet
 
 # Embeddings + reranking
 # sentence-transformers runs locally — no key needed
